@@ -1,0 +1,56 @@
+name: HealthKit installer
+on:
+  push:
+    paths: ['installer/**', '.github/workflows/healthkit-installer.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned AltStore Classic
+        uses: actions/checkout@v4
+        with:
+          repository: altstoreio/AltStore
+          ref: 96adc5d8eac21b862b3f4d773e56e58f0a7e86e6
+          path: upstream
+          submodules: recursive
+          persist-credentials: false
+      - name: Add HealthKit provisioning and validate guards
+        run: |
+          set -euo pipefail
+          python3 installer/patch_altstore.py upstream
+          xcrun clang -fobjc-arc -framework Foundation -I upstream/Dependencies/AltSign/AltSign/Capabilities installer/test_capabilities.m upstream/Dependencies/AltSign/AltSign/Capabilities/ALTCapabilities.m -o "$RUNNER_TEMP/test-capabilities"
+          "$RUNNER_TEMP/test-capabilities"
+          xcrun swiftc upstream/HealthKitProvisioningGuard.swift installer/test_guard.swift -o "$RUNNER_TEMP/test-guard"
+          "$RUNNER_TEMP/test-guard"
+      - name: Build Classic for iPhone
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -workspace upstream/AltStore.xcworkspace -scheme AltStore -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/alt-build" CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=7501 build > "$RUNNER_TEMP/alt-build.log" 2>&1 || { tail -100 "$RUNNER_TEMP/alt-build.log"; exit 1; }
+      - name: Package installer and corresponding source
+        run: |
+          set -euo pipefail
+          python3 installer/package_altstore.py upstream "$RUNNER_TEMP/alt-build/Build/Products/Release-iphoneos" output
+          cp installer/README.md output/READ-ME-FIRST.md
+          cp -R installer upstream/HardererHealthKitBuild
+          rsync -a --exclude='.git' --exclude='.build' upstream/ "$RUNNER_TEMP/AltStore-HealthKit-Source/"
+          ditto -c -k --keepParent "$RUNNER_TEMP/AltStore-HealthKit-Source" output/AltStore-HealthKit-Source.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AltStore-HealthKit
+          path: output/
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HealthKit-installer-build-log
+          path: ${{ runner.temp }}/alt-build.log
+          if-no-files-found: ignore
