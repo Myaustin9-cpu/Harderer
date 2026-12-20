@@ -29,7 +29,7 @@ jobs:
           ditto "$RUNNER_TEMP/build/Build/Products/Release-iphoneos/Harderer.app" Payload/Harderer.app
           plutil -lint Payload/Harderer.app/Info.plist
           test -x Payload/Harderer.app/Harderer
-          lipo -verify_arch arm64 Payload/Harderer.app/Harderer
+          lipo Payload/Harderer.app/Harderer -verify_arch arm64
           codesign --force --sign - --entitlements Harderer/Harderer.entitlements Payload/Harderer.app
           codesign -d --entitlements :- Payload/Harderer.app > "$RUNNER_TEMP/entitlements.plist"
           /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.healthkit' "$RUNNER_TEMP/entitlements.plist" | grep -q true
