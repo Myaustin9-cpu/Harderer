@@ -1,212 +1,173 @@
-import SwiftUI
-import UniformTypeIdentifiers
+import CoreLocation
+import UIKit
+import WebKit
+import HealthKit
 
-struct Backup: FileDocument {
-    static var readableContentTypes: [UTType] { [.json] }
-    var bytes: Data
-    init(_ value: Data) { bytes = value }
-    init(configuration: ReadConfiguration) throws {
-        bytes = configuration.file.regularFileContents ?? Data()
-    }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: bytes)
-    }
-}
-struct Day: Codable {
-    var checks = Set<Int>()
-    var water = 0.0, calories = 0.0, protein = 0.0, carbs = 0.0, fat = 0.0
-    var weight = 0.0
-    func score(_ target: Int) -> Int {
-        checks.intersection(Set(0...5)).count + (water >= Double(target) ? 1 : 0)
-    }
-}
-func key(_ date: Date) -> String {
-    let c = Calendar(identifier: .gregorian).dateComponents([.year,.month,.day], from: date)
-    return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
-}
-func parse(_ s: String) -> Date? {
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
-    f.dateFormat = "yyyy-MM-dd"
-    return f.date(from: s)
-}
-struct Journal: Codable {
-    var start = key(Date())
-    var cal = 2200, water = 128, goal = 180
-    var logs: [String:Day] = [:]
-    var first: Date { parse(start) ?? Date() }
-    func date(_ offset: Int) -> Date {
-        Calendar.current.date(byAdding: .day, value: offset, to: first)!
-    }
-    static func read(_ bytes: Data) throws -> Journal {
-        if let j = try? JSONDecoder().decode(Journal.self, from: bytes),
-           parse(j.start) != nil, j.water > 0, j.cal > 0 { return j }
-        guard let root = try JSONSerialization.jsonObject(with: bytes) as? [String:Any],
-              let start = root["start"] as? String, parse(start) != nil,
-              let logs = root["logs"] as? [String:[String:Any]],
-              let target = root["water"] as? NSNumber, target.intValue > 0,
-              let cal = root["cal"] as? NSNumber, cal.intValue > 0 else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        var j = Journal(start:start, cal:cal.intValue, water:target.intValue, goal:root["goal"] as? Int ?? 180)
-        for (date,l) in logs {
-            func n(_ k:String) -> NSNumber { l[k] as? NSNumber ?? 0 }
-            var d = Day()
-            d.water = n("oz").doubleValue
-            d.weight = n("lb").doubleValue
-            d.calories = n("cal").doubleValue
-            d.protein = n("Protein").doubleValue
-            d.carbs = n("Carbs").doubleValue
-            d.fat = n("Fat").doubleValue
-            for (i,old) in [0,1,2,3,5,6].enumerated() where n(String(old)).boolValue { d.checks.insert(i) }
-            j.logs[date] = d
-        }
-        return j
-    }
-}
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+    var window: UIWindow?
+    private let store = HKHealthStore()
+    private var browser: WKWebView!
+    private var request = UUID()
 
-@main struct HardererApp: App {
-    var body: some Scene { WindowGroup { Tracker().preferredColorScheme(.dark).tint(Color(red:0.76,green:0.98,blue:0.32)) } }
-}
-struct Tracker: View {
-    @AppStorage("Harderer-v1") private var stored = Data()
-    @State private var selected: Date?
-    @State private var exporting = false
-    @State private var importing = false
-    @State private var pending: Journal?
-    @State private var failed = false
-    @State private var tab = 0
-    @Environment(\.scenePhase) private var phase
-    @State private var now = Date()
-    let workouts = ["Yoga or easy cycling","Chest and triceps","Back and biceps","Legs","Active recovery","Shoulders and arms","Full body"]
-    let moves = ["Yoga or gentle cycling for 45 minutes","Bench press, incline press, fly, pushdown, overhead extension","Lat pulldown, seated row, dumbbell row, hammer curl, EZ-bar curl","Squat, Romanian deadlift, leg press, leg curl, calf raise","20 minutes cycling, 15 mobility, 10 stretching","Shoulder press, lateral raise, rear delt fly, preacher curl, rope pushdown","Goblet squat, bench press, pulldown, lunges, planks"]
-    var journal: Journal {
-        get { (try? JSONDecoder().decode(Journal.self, from: stored)) ?? Journal() }
-        nonmutating set { if let bytes = try? JSONEncoder().encode(newValue) { stored = bytes } }
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(self, name: "activitySync")
+        browser = WKWebView(frame: .zero, configuration: config)
+        browser.navigationDelegate = self
+        let controller = UIViewController()
+        controller.view = browser
+        let w = UIWindow(frame: UIScreen.main.bounds)
+        w.rootViewController = controller
+        window = w
+        w.makeKeyAndVisible()
+        guard let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Tracker") else { return false }
+        browser.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        return true
     }
-    var date: Date { selected ?? now }
-    var id: String { key(date) }
-    var weekday: Int { Calendar.current.component(.weekday, from:date)-1 }
-    var number: Int {
-        let c = Calendar.current
-        return (c.dateComponents([.day], from:c.startOfDay(for:journal.first), to:c.startOfDay(for:date)).day ?? 0)+1
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        decisionHandler(action.request.url?.isFileURL == true ? .allow : .cancel)
     }
-    var entry: Day { journal.logs[id] ?? Day() }
-    func field<T>(_ path: WritableKeyPath<Day,T>) -> Binding<T> {
-        let k = id
-        return Binding(get:{ (journal.logs[k] ?? Day())[keyPath:path] }, set:{ v in
-            var j = journal
-            j.logs[k,default:Day()][keyPath:path] = v
-            journal = j
-        })
+
+    private func send(_ js: String, _ id: UUID) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, self.request == id else { return }
+            self.browser.evaluateJavaScript(js, completionHandler: nil)
+        }
     }
-    func target(_ path: WritableKeyPath<Journal,Int>) -> Binding<Int> {
-        Binding(get:{journal[keyPath:path]},set:{journal[keyPath:path] = max(1,$0)})
+
+    private func reply(_ key: String, _ rows: [[Double]]?, _ id: UUID) {
+        let json = rows.flatMap { try? JSONSerialization.data(withJSONObject: $0) }.flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+        send("window.hkResults('\(key)',\(json))", id)
     }
-    var startPicker: some View {
-        DatePicker("Day 1",selection:Binding(get:{journal.first},set:{ journal.start = key($0); selected = nil }),displayedComponents:.date)
-    }
-    func amount(_ name:String,_ value:Binding<Int>) -> some View {
-        LabeledContent(name) { TextField(name,value:value,format:.number).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-    }
-    func amount(_ name:String,_ value:Binding<Double>) -> some View {
-        LabeledContent(name) { TextField(name,value:value,format:.number).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
-    }
-    var daily: some View {
-        Form {
-            startPicker
-            if selected != nil { Button("Return to today") { selected = nil } }
-            if (1...75).contains(number) {
-                Section {
-                    Text(date,style:.date)
-                    Text("DAY \(number) / 75").font(.system(size:38,weight:.black,design:.rounded)).italic()
-                    ProgressView(value:Double(entry.score(journal.water)),total:7)
-                    Text("\(entry.score(journal.water)) of 7 complete")
+
+    private var routes = [String:HKWorkout]()
+    private let extra: [(String,HKQuantityTypeIdentifier,HKUnit)] = [
+        ("pulse",.restingHeartRate,HKUnit.count().unitDivided(by: .minute())),
+        ("sys",.bloodPressureSystolic,.millimeterOfMercury()),
+        ("dia",.bloodPressureDiastolic,.millimeterOfMercury()),
+        ("lean",.leanBodyMass,.pound()), ("mass",.bodyMass,.pound()), ("fat",.bodyFatPercentage,.percent())
+    ]
+    private let sums: [(String,HKQuantityTypeIdentifier,HKUnit)] = [
+        ("steps",.stepCount,.count()), ("move",.activeEnergyBurned,.kilocalorie()),
+        ("rest",.basalEnergyBurned,.kilocalorie()),("distance",.distanceWalkingRunning,.mile())
+    ]
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true else { return }
+        if let token = message.body as? String, let workout = routes[token] {
+            drawRoute(workout,request)
+            return
+        }
+        guard let value = message.body as? NSNumber, value.doubleValue.isFinite else { return }
+        let id = UUID()
+        request = id
+        guard HKHealthStore.isHealthDataAvailable(),
+              let sleep = HKObjectType.categoryType(forIdentifier:.sleepAnalysis) else {
+            send("window.hkFailure()",id); return
+        }
+        let start = Date(timeIntervalSince1970:value.doubleValue)
+        var types: Set<HKObjectType> = [HKObjectType.workoutType(),sleep,HKSeriesType.workoutRoute()]
+        for (_,key,_) in extra+sums {
+            if let t = HKObjectType.quantityType(forIdentifier:key) { types.insert(t) }
+        }
+        if let hr = HKObjectType.quantityType(forIdentifier:.heartRate) { types.insert(hr) }
+        send("window.healthStep(1)",id)
+        store.requestAuthorization(toShare:nil,read:types) { [weak self] ok,err in
+            DispatchQueue.main.async {
+                guard let self = self, self.request == id else { return }
+                guard ok else {
+                    let msg = err?.localizedDescription ?? "Health permission request failed"
+                    self.send("window.authIssue('\(Data(msg.utf8).base64EncodedString())')", id)
+                    return
                 }
-                Section("Checklist") {
-                    ForEach(0..<6,id:\.self) { i in
-                        let titles = ["Outdoor walk · 45 min",workouts[weekday]+" · 45 min","Follow diet · no alcohol","Eat only 9 AM – 5 PM","Read 10 pages","Take progress photo"]
-                        Toggle(titles[i],isOn:Binding(get:{entry.checks.contains(i)},set:{ yes in
-                            var marks = entry.checks
-                            if yes { marks.insert(i) } else { marks.remove(i) }
-                            field(\.checks).wrappedValue = marks
-                        }))
+                self.send("window.healthStep(2)",id)
+                self.fetch(start,sleep,id)
+            }
+        }
+    }
+    private func fetch(_ start: Date,_ sleep: HKCategoryType,_ id: UUID) {
+        let cal = Calendar.current
+        let end = min(Date(),cal.date(byAdding:.day,value:75,to:start) ?? Date())
+        let predicate = HKQuery.predicateForSamples(withStart:start,end:end,options:.strictStartDate)
+        for (key,kind,unit) in sums {
+            guard let type = HKObjectType.quantityType(forIdentifier:kind) else { reply(key,nil,id); continue }
+            let q = HKStatisticsCollectionQuery(quantityType:type,quantitySamplePredicate:predicate,options:.cumulativeSum,anchorDate:cal.startOfDay(for:start),intervalComponents:DateComponents(day:1))
+            q.initialResultsHandler = { [weak self] _,collection,error in
+                var result = [[Double]]()
+                collection?.enumerateStatistics(from:start,to:end) { item,_ in
+                    if let quantity = item.sumQuantity() {
+                        result.append([item.startDate.timeIntervalSince1970,quantity.doubleValue(for:unit)])
                     }
-                    Label("Water · \(entry.water.formatted()) / \(journal.water) oz",systemImage:entry.water >= Double(journal.water) ? "checkmark.circle.fill":"drop")
-                    Button("Add 16 oz") { field(\.water).wrappedValue += 16 }
-                    amount("Water total (oz)",field(\.water))
                 }
-                Section("Daily totals") {
-                    amount("Calories / \(journal.cal)", field(\.calories))
-                    amount("Protein / 180 g",field(\.protein))
-                    amount("Carbs / 190 g",field(\.carbs))
-                    amount("Fat / 80 g",field(\.fat))
-                    LabeledContent("Weight (lb)") { TextField("Weight",value:field(\.weight),format:.number).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
-                }
-                Section(workouts[weekday]) { Text(moves[weekday]); Text("Leave at least 3 hours between sessions.") }
-            } else { Text(number < 1 ? "Your challenge starts on "+journal.start : "75 days elapsed. Review your log in Progress or choose a new Day 1.") }
-        }.scrollDismissesKeyboard(.immediately)
-    }
-    var history: some View {
-        let j = journal
-        return List {
-            startPicker
-            Text("Goal · \(j.goal) lb")
-            ForEach(0..<75,id:\.self) { i in
-                let d = j.date(i)
-                let item = j.logs[key(d)] ?? Day()
-                Button {
-                    selected = d
-                    tab = 0
-                } label: {
-                    HStack {
-                        Text("Day \(i+1)").bold()
-                        Text(d,format:.dateTime.month().day())
-                        Spacer()
-                        if item.weight > 0 { Text("\(item.weight.formatted()) lb") }
-                        Text("\(item.score(j.water))/7")
+                self?.reply(key,error == nil ? result : nil,id)
+            }
+            store.execute(q)
+        }
+        for (key,kind,unit) in extra {
+            guard let type = HKObjectType.quantityType(forIdentifier:kind) else { reply(key,nil,id); continue }
+            samples(type,predicate,key,id) { sample in
+                guard let q = sample as? HKQuantitySample else { return nil }
+                let hume = q.sourceRevision.source.name.lowercased().contains("hume")
+                return [q.startDate.timeIntervalSince1970,q.quantity.doubleValue(for:unit),hume ? 1 : 0]
+            }
+        }
+        samples(sleep,HKQuery.predicateForSamples(withStart:start,end:end,options:[]),"sleep",id) { sample in
+            guard let s = sample as? HKCategorySample, [1,3,4,5].contains(s.value) else { return nil }
+            return [s.startDate.timeIntervalSince1970,s.endDate.timeIntervalSince1970]
+        }
+        let query = HKSampleQuery(sampleType:HKObjectType.workoutType(),predicate:predicate,limit:HKObjectQueryNoLimit,sortDescriptors:nil) { [weak self] _,items,error in
+            DispatchQueue.main.async {
+                guard let self = self, self.request == id else { return }
+                self.routes.removeAll()
+                var rows = [[Double]]()
+                for case let w as HKWorkout in items ?? [] {
+                    let indoor = (w.metadata?[HKMetadataKeyIndoorWorkout] as? NSNumber)?.doubleValue ?? -1
+                    func stat(_ kind:HKQuantityTypeIdentifier,_ unit:HKUnit,_ average:Bool = false) -> Double? {
+                        guard let t = HKObjectType.quantityType(forIdentifier:kind),let s = w.statistics(for:t) else { return nil }
+                        return (average ? s.averageQuantity() : s.sumQuantity())?.doubleValue(for:unit)
                     }
-                }.disabled(d > now)
+                    let miles = w.totalDistance?.doubleValue(for:.mile()) ?? stat(.distanceWalkingRunning,.mile()) ?? 0
+                    let kcal = stat(.activeEnergyBurned,.kilocalorie()) ?? w.totalEnergyBurned?.doubleValue(for:.kilocalorie()) ?? -1
+                    let bpm = stat(.heartRate,HKUnit.count().unitDivided(by:.minute()),true) ?? -1
+                    let climb = (w.metadata?[HKMetadataKeyElevationAscended] as? HKQuantity)?.doubleValue(for:.foot()) ?? -1
+                    let token = Double(rows.count+1)
+                    self.routes[String(Int(token))] = w
+                    let row:[Double] = [w.startDate.timeIntervalSince1970,w.endDate.timeIntervalSince1970,w.duration,Double(w.workoutActivityType.rawValue),indoor,miles,kcal,bpm,climb,token]
+                    rows.append(row)
+                }
+                self.reply("work",error == nil ? rows : nil,id)
             }
         }
+        store.execute(query)
     }
-    var options: some View {
-        Form {
-            Section("Targets") {
-                startPicker
-                amount("Calories",target(\.cal))
-                amount("Water (oz)",target(\.water))
-                amount("Goal (lb)",target(\.goal))
+    private func drawRoute(_ workout:HKWorkout,_ id:UUID) {
+        let predicate = HKQuery.predicateForObjects(from:workout)
+        let q = HKSampleQuery(sampleType:HKSeriesType.workoutRoute(),predicate:predicate,limit:1,sortDescriptors:nil) { [weak self] _,items,_ in
+            guard let self = self else { return }
+            let stamp = Int(workout.startDate.timeIntervalSince1970)
+            guard let route = items?.first as? HKWorkoutRoute else {
+                self.send("window.routeResult(\(stamp),[])",id);return
             }
-            Section("On-device data") {
-                Button("Export backup") { exporting = true }
-                Button("Import backup") { importing = true }
-                Text("Import accepts tracker JSON backups. Changing Day 1 preserves each entry on its original date.")
+            var points = [[Double]]()
+            let query = HKWorkoutRouteQuery(route:route) { _,locations,done,error in
+                for p in locations ?? [] where p.horizontalAccuracy >= 0 && p.horizontalAccuracy <= 80 {
+                    points.append([p.coordinate.longitude,p.coordinate.latitude])
+                }
+                guard done || error != nil else { return }
+                let reduced = stride(from:0,to:points.count,by:max(1,points.count/1500)).map { points[$0] }
+                if let d = try? JSONSerialization.data(withJSONObject:reduced),let s = String(data:d,encoding:.utf8) {
+                    self.send("window.routeResult(\(stamp),\(s))",id)
+                }
             }
-        }.scrollDismissesKeyboard(.immediately)
+            self.store.execute(query)
+        }
+        store.execute(q)
     }
-    var body: some View {
-        TabView(selection:$tab) {
-            NavigationStack { daily.navigationTitle("75 Harderer") }.tabItem { Label("Daily",systemImage:"checklist") }.tag(0)
-            NavigationStack { history.navigationTitle("Progress") }.tabItem { Label("Progress",systemImage:"calendar") }.tag(1)
-            NavigationStack { options.navigationTitle("Settings") }.tabItem { Label("Settings",systemImage:"gear") }.tag(2)
+    private func samples(_ type: HKSampleType, _ predicate: NSPredicate, _ key: String, _ id: UUID, _ convert: @escaping (HKSample) -> [Double]?) {
+        let query = HKSampleQuery(sampleType:type,predicate:predicate,limit:HKObjectQueryNoLimit,sortDescriptors:nil) { [weak self] _,samples,error in
+            self?.reply(key,error == nil ? (samples ?? []).compactMap(convert) : nil,id)
         }
-        .onAppear { if stored.isEmpty { journal = Journal() } }
-        .onChange(of:phase) { state in if state == .active { now = Date() } }
-        .onReceive(NotificationCenter.default.publisher(for:.NSCalendarDayChanged)) { _ in now = Date() }
-        .fileExporter(isPresented:$exporting,document:Backup(stored),contentType:.json,defaultFilename:"Harderer") { result in if case .failure = result { failed = true } }
-        .fileImporter(isPresented:$importing,allowedContentTypes:[.json]) { result in
-            do {
-                let url = try result.get()
-                let access = url.startAccessingSecurityScopedResource()
-                defer { if access { url.stopAccessingSecurityScopedResource() } }
-                pending = try Journal.read(Data(contentsOf:url))
-            } catch { failed = true }
-        }
-        .alert("Replace current entries?",isPresented:Binding(get:{pending != nil},set:{if !$0 {pending = nil}}),presenting:pending) { j in
-            Button("Replace",role:.destructive) { journal = j; selected = nil }
-            Button("Cancel",role:.cancel) {}
-        }
-        .alert("Could not read or save backup",isPresented:$failed) { Button("OK") {} }
+        store.execute(query)
     }
 }

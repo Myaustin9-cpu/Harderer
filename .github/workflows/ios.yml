@@ -30,6 +30,9 @@ jobs:
           plutil -lint Payload/Harderer.app/Info.plist
           test -x Payload/Harderer.app/Harderer
           lipo -verify_arch arm64 Payload/Harderer.app/Harderer
+          codesign --force --sign - --entitlements Harderer/Harderer.entitlements Payload/Harderer.app
+          codesign -d --entitlements :- Payload/Harderer.app > "$RUNNER_TEMP/entitlements.plist"
+          /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.healthkit' "$RUNNER_TEMP/entitlements.plist" | grep -q true
           zip -qry Harderer.ipa Payload
           unzip -tq Harderer.ipa
       - uses: actions/upload-artifact@v4
@@ -38,40 +41,3 @@ jobs:
           path: Harderer.ipa
           if-no-files-found: error
           compression-level: 0
-  deliver:
-    needs: compile
-    if: github.event_name == 'workflow_dispatch' && inputs.testflight && github.ref_name == github.event.repository.default_branch
-    runs-on: macos-26
-    environment: testflight
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Archive and upload to TestFlight
-        env:
-          TEAM: ${{ vars.APPLE_TEAM_ID }}
-          BUNDLE: ${{ vars.BUNDLE_ID }}
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
-          PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          : "${TEAM:?Missing APPLE_TEAM_ID}" "${BUNDLE:?Missing BUNDLE_ID}" "${KEY_ID:?Missing ASC_KEY_ID}" "${ISSUER:?Missing ASC_ISSUER_ID}" "${PRIVATE_KEY:?Missing ASC_PRIVATE_KEY}"
-          [[ "$TEAM" =~ ^[A-Z0-9]{10}$ && "$BUNDLE" =~ ^[a-zA-Z0-9.-]+$ ]] || exit 1
-          umask 077
-          key="$RUNNER_TEMP/key.p8"
-          trap 'rm -f "$key"' EXIT
-          printf '%s\n' "$PRIVATE_KEY" > "$key"
-          unset PRIVATE_KEY
-          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
-          archive="$RUNNER_TEMP/Harderer.xcarchive"
-          xcodebuild -project Harderer/Harderer.xcodeproj -scheme Harderer -configuration Release -destination 'generic/platform=iOS' -archivePath "$archive" "${auth[@]}" DEVELOPMENT_TEAM="$TEAM" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=NO archive
-          opts="$RUNNER_TEMP/export.plist"
-          plutil -create xml1 "$opts"
-          plutil -insert method -string app-store-connect "$opts"
-          plutil -insert destination -string upload "$opts"
-          plutil -insert signingStyle -string automatic "$opts"
-          plutil -insert teamID -string "$TEAM" "$opts"
-          xcodebuild -exportArchive -archivePath "$archive" -exportPath "$RUNNER_TEMP/export" -exportOptionsPlist "$opts" "${auth[@]}"
