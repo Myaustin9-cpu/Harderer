@@ -9,6 +9,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
     private let store = HKHealthStore()
     private var browser: WKWebView!
     private var request = UUID()
+    private var observers = [HKObserverQuery]()
+    private var refreshWork: DispatchWorkItem?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let config = WKWebViewConfiguration()
@@ -24,6 +26,32 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
         guard let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Tracker") else { return false }
         browser.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         return true
+    }
+
+    func applicationDidBecomeActive(_ application: UIApplication) {
+        browser?.evaluateJavaScript("window.resumeHealth?.()", completionHandler: nil)
+    }
+
+    private func observe(_ types: Set<HKObjectType>) {
+        guard observers.isEmpty else { return }
+        for case let type as HKSampleType in types {
+            let observer = HKObserverQuery(sampleType: type, predicate: nil) { [weak self] _, completion, error in
+                completion()
+                guard error == nil else { return }
+                DispatchQueue.main.async {
+                    guard let self = self, !self.observers.isEmpty else { return }
+                    self.refreshWork?.cancel()
+                    let work = DispatchWorkItem { [weak self] in
+                        guard UIApplication.shared.applicationState == .active else { return }
+                        self?.browser.evaluateJavaScript("window.healthDataChanged?.()", completionHandler: nil)
+                    }
+                    self.refreshWork = work
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
+                }
+            }
+            observers.append(observer)
+            store.execute(observer)
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -55,6 +83,14 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
     ]
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true else { return }
+        if message.body as? String == "disconnect" {
+            observers.forEach { store.stop($0) }
+            observers.removeAll()
+            refreshWork?.cancel()
+            request = UUID()
+            routes.removeAll()
+            return
+        }
         if let token = message.body as? String, let workout = routes[token] {
             drawRoute(workout,request)
             return
@@ -82,6 +118,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
                     return
                 }
                 self.send("window.healthStep(2)",id)
+                self.observe(types)
                 self.fetch(start,sleep,id)
             }
         }
@@ -143,24 +180,43 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
     }
     private func drawRoute(_ workout:HKWorkout,_ id:UUID) {
         let predicate = HKQuery.predicateForObjects(from:workout)
-        let q = HKSampleQuery(sampleType:HKSeriesType.workoutRoute(),predicate:predicate,limit:1,sortDescriptors:nil) { [weak self] _,items,_ in
+        let q = HKSampleQuery(sampleType:HKSeriesType.workoutRoute(),predicate:predicate,limit:HKObjectQueryNoLimit,sortDescriptors:[NSSortDescriptor(key:HKSampleSortIdentifierStartDate,ascending:true)]) { [weak self] _,items,error in
             guard let self = self else { return }
             let stamp = Int(workout.startDate.timeIntervalSince1970)
-            guard let route = items?.first as? HKWorkoutRoute else {
+            let routes = (items ?? []).compactMap { $0 as? HKWorkoutRoute }
+            guard error == nil, !routes.isEmpty else {
                 self.send("window.routeResult(\(stamp),[])",id);return
             }
-            var points = [[Double]]()
-            let query = HKWorkoutRouteQuery(route:route) { _,locations,done,error in
-                for p in locations ?? [] where p.horizontalAccuracy >= 0 && p.horizontalAccuracy <= 80 {
-                    points.append([p.coordinate.longitude,p.coordinate.latitude])
+            let group = DispatchGroup(), lock = NSLock()
+            var segments = [Int:[[Double]]](), failed = false
+            for (index,route) in routes.enumerated() {
+                group.enter()
+                var points = [[Double]](), finished = false
+                let query = HKWorkoutRouteQuery(route:route) { _,locations,done,error in
+                    lock.lock()
+                    defer { lock.unlock() }
+                    guard !finished else { return }
+                    for p in locations ?? [] where p.horizontalAccuracy >= 0 && p.horizontalAccuracy <= 80 {
+                        points.append([p.coordinate.longitude,p.coordinate.latitude])
+                    }
+                    guard done || error != nil else { return }
+                    finished = true
+                    failed = failed || error != nil
+                    segments[index] = points
+                    group.leave()
                 }
-                guard done || error != nil else { return }
-                let reduced = stride(from:0,to:points.count,by:max(1,points.count/1500)).map { points[$0] }
+                self.store.execute(query)
+            }
+            group.notify(queue:.main) {
+                lock.lock()
+                let points = failed ? [] : segments.keys.sorted().flatMap { segments[$0] ?? [] }
+                lock.unlock()
+                var reduced = stride(from:0,to:points.count,by:max(1,Int(ceil(Double(points.count)/1500)))).map { points[$0] }
+                if let last = points.last, reduced.last != last { reduced.append(last) }
                 if let d = try? JSONSerialization.data(withJSONObject:reduced),let s = String(data:d,encoding:.utf8) {
                     self.send("window.routeResult(\(stamp),\(s))",id)
                 }
             }
-            self.store.execute(query)
         }
         store.execute(q)
     }

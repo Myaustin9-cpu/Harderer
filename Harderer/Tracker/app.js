@@ -235,7 +235,7 @@ function edit(type){let l=log();if(type==='food'){let fields=add=>['cal','Protei
 else if(type==='weight')editBody(l)
 else popup('Water',field('oz','Daily total (oz)',l.oz)+'<small>Only log what you drank. Adjust your target in Settings.</small>',o=>{l.oz=o.oz;l[4]=l.oz>=data.water})}
 function settings(){popup('Settings',`<button type=button class="tag" onclick="design()">Appearance ${icon('next')}</button><label>Day 1<input type=date name=start required value="${data.start}"></label><small>Changing Day 1 keeps entries on their original dates.</small>${field('cal','Daily calories',data.cal,1)+field('water','Water (oz)',data.water,1)+field('goal','Goal weight (lb)',data.goal,1)}`,o=>{Object.assign(data,o);selected='';if(data.logs[today()])data.logs[today()][4]=(data.logs[today()].oz||0)>=data.water})
-modal.insertAdjacentHTML('beforeend',`<small id=offline>Version 2.1 · Auto · On this iPhone</small><p>Your entries stay on this iPhone. Back up before removing the app.</p><div class=pair>${btn('Back up','backup()')}${btn('Restore',"importLog()")}</div><input hidden style="display:none" type=file id=file accept=".json" onchange="restore(this.files[0])">${btn('Restart challenge','restart()')}`)}
+modal.insertAdjacentHTML('beforeend',`<small id=offline>Version 2.1.1 · Auto · On this iPhone</small><p>Your entries stay on this iPhone. Back up before removing the app.</p><div class=pair>${btn('Back up','backup()')}${btn('Restore',"importLog()")}</div><input hidden style="display:none" type=file id=file accept=".json" onchange="restore(this.files[0])">${btn('Restart challenge','restart()')}`)}
 function question(title,note,fn){
 modal.innerHTML='<h2>'+title+'</h2><p>'+note+'</p><div class=pair><button class=btn id=cancel>Cancel</button><button class="btn primary" id=agree>Confirm</button></div>'
 $('#cancel').onclick=()=>modal.close()
@@ -460,17 +460,17 @@ function authIssue(encoded){
  if(!pendingHealth)return
  let reason=''
  try{reason=new TextDecoder().decode(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))).slice(0,450)}catch{}
- hkFailure(/entitlement/i.test(reason)?'Signing issue. Reinstall with Install.command on your Mac using a HealthKit-enabled team. '+reason:'Apple Health request failed. '+reason)
+ hkFailure(/entitlement/i.test(reason)?'The installer did not include Apple Health permission. Update through the HealthKit installer, then install this app again without deleting it. '+reason:'Apple Health request failed. '+reason)
 }
 function healthSettings(){
  modal.innerHTML=`<div class=row><h2>Apple Health</h2><button class=icon aria-label=Close onclick="modal.close()">${icon('close')}</button></div>
  <p>Read workouts, routes, energy, steps, walking and running distance, sleep, heart rate, blood pressure and body composition. Food and water stay manual.</p>
  ${btn(data.sync?'Sync now':'Connect Apple Health','enableSync()','primary')}
  <small id=permission164></small>
- <p>After your Watch syncs with your phone, reopen Harderer. It also refreshes every five minutes while in use.</p>
+ <p>Record your workout with Apple Watch or an app that saves to Health. Harderer refreshes when opened, when Health changes while Harderer is active, and every five minutes while in use.</p>
  <small>We save weight, body fat, active and resting calories, running distance, workout minutes and qualification details on your phone. Refreshes replace matching totals. No Health data is uploaded.</small>
  <p>One 45-minute outdoor walk, run, ride or hike and one 45-minute strength session can be checked automatically. Both require a three-hour break between them. Your manual checkmarks take priority.</p>
- <small>If your installation lacks HealthKit access, use Import Apple Health. You can revoke access in the Health app.</small>
+ <small>Direct sync needs an installer that provisions Apple Health access. You can change permissions in the Health app.</small>
  
  ${data.sync?btn('Turn off automatic sync','disableSync()'):''}
  ${btn('Use automatic checks for this date','autoToday()')}`
@@ -491,7 +491,7 @@ function enableSync(){
  }
  displayStatus()
 }
-function disableSync(){sessions21=[];data.syncPending163=false;data.sync=false;pendingHealth=null;clearTimeout(healthTimer);syncText='Automatic sync off.';modal.close();save();render()}
+function disableSync(){sessions21=[];data.syncPending163=false;data.sync=false;pendingHealth=null;clearTimeout(healthTimer);try{window.webkit?.messageHandlers?.activitySync?.postMessage('disconnect')}catch{}syncText='Automatic sync off.';modal.close();save();render()}
 function syncHealth(force=false){
  if(!data.sync||pendingHealth||(!force&&Date.now()-lastRequest<15000))return
  let handler=window.webkit?.messageHandlers?.activitySync
@@ -509,7 +509,7 @@ function syncHealth(force=false){
 function hkFailure(reason){
  clearTimeout(healthTimer);pendingHealth=null
  if(!data.sync)return
- data.syncPending163=false;data.sync=false;save();syncText=reason||'HealthKit unavailable or unable to prepare this request.';displayStatus()
+ data.syncPending163=false;save();syncText=reason||'HealthKit unavailable or unable to prepare this request.';displayStatus()
  render()
 }
 let sessions21=[],routeStamp=0
@@ -524,8 +524,14 @@ function hkResults(kind,rows){
  if(start!==data.start||start>today()){syncText='Check Day 1 before syncing.';displayStatus();render();return}
  const end=today()<dateAt(75)?today():dateAt(75)
  const dayOf=t=>iso(new Date(t*1000)),inRange=d=>d>=start&&d<=end
- sessions21=(work||[]).filter(w=>inRange(dayOf(w[0]))).sort((a,b)=>b[0]-a[0])
- const found=aggregate(sessions21.map(row=>row.slice(0,6)),{},start,end)
+ if(work!==null)sessions21=work.filter(w=>inRange(dayOf(w[0]))).sort((a,b)=>b[0]-a[0])
+ const found=work===null?{}:aggregate(sessions21.map(row=>row.slice(0,6)),{},start,end)
+ if(work!==null){
+  for(const [d,l] of Object.entries(data.logs)){
+   if(!inRange(d)||!l.watch||found[d]?.minutes!=null)continue
+   Object.assign(found[d]??={}, {minutes:0,run:0,outMatch:0,liftMatch:false,healthEnd0:0,healthEnd1:0,gap:false,unknown:false})
+  }
+ }
  for(const k of ['move','steps','rest','distance','sys','dia','lean','pulse','mass','fat']){
   for(let [stamp,v,hume] of (batch[k]||[]).slice().sort((a,b)=>a[0]-b[0])){
    const d=dayOf(stamp)
@@ -592,6 +598,7 @@ function routeResult(stamp,pts){
  box.innerHTML=`<svg class=course21 viewBox="0 0 320 230" aria-label="Workout path, north up"><polyline points="${coords.join(' ')}" fill="none" stroke="var(--g)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>${dot(coords[0],'white')}${dot(coords.at(-1),'#ff7941')}</svg><small>White start · Orange finish · North up</small>`
 }
 function resumeHealth(){if(healthReady163&&!document.hidden&&data.sync&&!modal.open)syncHealth()}
+function healthDataChanged(){lastRequest=0;resumeHealth()}
 window.addEventListener('focus',resumeHealth)
 window.addEventListener('pageshow',resumeHealth)
 document.addEventListener('visibilitychange',resumeHealth)
