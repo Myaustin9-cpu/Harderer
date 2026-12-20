@@ -21,6 +21,25 @@ jobs:
           path: upstream
           submodules: recursive
           persist-credentials: false
+      - name: Select Xcode 26 or later
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          candidates = []
+          for app in pathlib.Path('/Applications').glob('Xcode*.app'):
+              match = re.search(r'Xcode_(\d+(?:\.\d+)*)', app.name)
+              if match:
+                  version = tuple(map(int, match.group(1).split('.')))
+                  print(app.name)
+                  if version[0] >= 26:
+                      candidates.append((version, app))
+          if not candidates:
+              raise SystemExit('This upstream Classic source requires Xcode 26 or newer.')
+          _, selected = max(candidates)
+          with open(os.environ['GITHUB_ENV'], 'a') as out:
+              out.write(f'DEVELOPER_DIR={selected}/Contents/Developer\n')
+          print('Selected', selected.name)
+          PY
       - name: Add HealthKit provisioning and validate guards
         run: |
           set -euo pipefail
