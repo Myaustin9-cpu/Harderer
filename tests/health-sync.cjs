@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert')
 const cache={},calls=[],dom={},el={addEventListener(){},close(){},showModal(){},insertAdjacentHTML(){},querySelector(){return el}}
 const env={console,assert,calls,Blob,scrollTo(){},setInterval(){},setTimeout(){},clearTimeout(){},localStorage:{getItem:k=>cache[k],setItem:(k,v)=>cache[k]=v},document:{querySelector:s=>s==='dialog'?el:['#photos16','#exportPanel'].includes(s)?null:dom[s]??={...el},querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){},webkit:{messageHandlers:{healthWrite:{postMessage:r=>calls.push(r)}}}}}
-const app=fs.readFileSync('Harderer/Tracker/app.js','utf8')
+const app=fs.readFileSync('Harderer/Tracker/retro.js','utf8')+'\n'+fs.readFileSync('Harderer/Tracker/app.js','utf8')
 cache.harderer1=JSON.stringify({start:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10),cal:2200,water:128,goal:180,logs:{[new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)]:{oz:16,lb:195}},feed17:true})
 env.window.webkit.messageHandlers.activitySync={postMessage:r=>calls.push(r)}
 vm.runInNewContext(app+`

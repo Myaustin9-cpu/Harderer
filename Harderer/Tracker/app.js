@@ -35,14 +35,14 @@ const palettes=[
  ['Carbon','#f5f5f5','#000000','#141414','#252525','#373737','#626262']
 ]
 const scenes=['Contour','Peaks','Waves','Solid','Glow','Photo']
-const defaults=()=>({palette:0,scene:0,shade:68,photo:''})
+const defaults=()=>({palette:0,scene:0,shade:68,photo:'',ui:'handheld',motion:true})
 const appearanceKey='harderer-appearance-v1'
 function loadLook(){
  try{
   const o=JSON.parse(localStorage.getItem(appearanceKey))
   if(!o||!Number.isInteger(o.palette)||!palettes[o.palette]||!Number.isInteger(o.scene)||!scenes[o.scene]||!Number.isFinite(o.shade)||o.shade<50||o.shade>90||typeof o.photo!=='string'||(o.photo&&!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(o.photo)))return defaults()
   if(o.scene===5&&!o.photo)o.scene=0
-  return o
+  return {...o,ui:o.ui==='classic'?'classic':'handheld',motion:o.motion!==false}
  }catch{return defaults()}
 }
 let appearance=loadLook(),draft=null,reading=0
@@ -61,6 +61,7 @@ function paintLook(o){
  document.body.dataset.scene=String(o.scene)
  $('#wall').style.backgroundImage=wallpaper(o)
  $('meta[name=theme-color]').content=p[2]
+ applyConsole22(o)
 }
 function drawDesign(c,o){
  if(!c?.getContext)return
@@ -93,6 +94,8 @@ function topo(){drawDesign($('main canvas'),appearance)}
 function design(){
  draft={...appearance}
  modal.innerHTML=`<div id=design><div class=row><h2>Appearance</h2><button class=icon aria-label="Cancel" onclick="cancelLook()">${icon('close')}</button></div>
+ <div class=consoleStyles22><button id=uiHandheld22 onclick="consoleStyle22('handheld')">Pocket Color</button><button id=uiClassic22 onclick="consoleStyle22('classic')">Classic</button></div>
+ <label class=motionChoice22><input type=checkbox id=motion22 onchange="consoleMotion22(this.checked)">Animate character</label>
  <div id=sample><div class="hero row"><canvas></canvas><div><strong>Day ${pad(current())}</strong><div class=tag>4 of 7 · Preview</div></div>${ring(4)}</div></div>
  <b>Color scheme</b><div class=swatches>${palettes.map(([n,c],i)=>`<button id="c${i}" onclick="tint(${i})"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
  <b>Background</b><div class=scenes>${scenes.map((n,i)=>`<button id="s${i}" onclick="scene(${i})"><svg viewBox="0 0 40 22" fill="none" stroke="currentColor" stroke-width="1.6"><path d="${['M2 19Q2 0 19 6T38 1M8 22Q9 6 19 11T39 8M14 22Q14 13 22 17T38 15','M1 20L14 6L21 14L29 3L39 20ZM10 11L14 12L16 9','M1 6Q10 0 20 6T39 6M1 12Q10 6 20 12T39 12M1 18Q10 12 20 18T39 18','M6 3H34V19H6Z','M20 1V5M20 17V21M9 11H13M27 11H31M25 11A5 5 0 1 1 15 11A5 5 0 1 1 25 11','M5 2H35V20H5ZM6 18L15 10L21 15L25 11L34 19M29 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0'][i]}"/></svg>${n}</button>`).join('')}</div>
@@ -103,6 +106,9 @@ function design(){
 }
 function previewLook(){
  paintLook(draft)
+ $('#uiHandheld22').setAttribute('aria-pressed',String(draft.ui!=='classic'))
+ $('#uiClassic22').setAttribute('aria-pressed',String(draft.ui==='classic'))
+ $('#motion22').checked=draft.motion!==false
  for(let i=0;i<palettes.length;i++)$('#c'+i).setAttribute('aria-pressed',String(i===draft.palette))
  for(let i=0;i<scenes.length;i++)$('#s'+i).setAttribute('aria-pressed',String(i===draft.scene))
  $('#sample').style.backgroundImage=wallpaper(draft)
@@ -204,16 +210,7 @@ function editBody(l){
  }
  })
 }
-function bodyHistory(ds){
- const rows=ds.filter(d=>data.logs[d]?.lb||data.logs[d]?.bf)
- const trend=k=>{
-  let points=rows.filter(d=>data.logs[d][k])
-  if(!points.length)return ''
-  let last=data.logs[points.at(-1)],change=+(last[k]-data.logs[points[0]][k]).toFixed(1)
-  return `<div><strong>${displayBody(last,k)}</strong><small>${k==='lb'?'Weight':'Body fat'} · ${fmt(points.at(-1))}</small><small>${points.length===1?'First reading':(change>0?'+':'')+change+(k==='lb'?' lb':' pp')+' since first'}</small></div>`
- }
- return `<section><h2>Body composition</h2><p>Weight goal · ${data.goal} lb</p><div class="row metrics">${trend('lb')}${trend('bf')}</div><small>Body fat changes are in percentage points (pp).</small>${rows.reverse().map(d=>`<button class="row task" onclick="go('Today','${d}')">${fmt(d)}<b>${displayBody(data.logs[d],'lb')} · ${displayBody(data.logs[d],'bf')}</b></button>`).join('')||'<p>Log or import your first weigh-in on Today.</p>'}</section>`
-}
+function bodyHistory(ds){return bodySummary22(ds)}
 
 function stats(){let l=log(),a=l.cal||0,w=l.oz||0;return `<section><div class=row><b class=pair>${icon('food')}Nutrition</b>${btn('Log food',"edit('food')")}</div><article><strong>${a.toLocaleString()}</strong> / ${data.cal.toLocaleString()} kcal</article>${bar(a,data.cal)}<small>${Math.abs(data.cal-a)} calories ${a>data.cal?'over target':'remaining'}</small><div class="pair summary">${['Protein','Carbs','Fat'].map((v,i)=>'<div><b>'+(l[v]||0)+'g</b><small>'+v+' / '+[180,190,80][i]+'g</small></div>').join('')}</div></section>
 <section><div class=row><b class=pair>${icon('water')}Water</b>${btn('+ 16 oz','addWater()','primary')}</div><article><strong>${w}</strong> / ${data.water} oz</article>${bar(w,data.water)}<button class=tag onclick="edit('water')">Edit amount</button></section>
@@ -222,9 +219,15 @@ function addWater(){let l=log();l.oz=(l.oz||0)+16;l[4]=l.oz>=data.water;save();r
 function pickStart(){
 popup('Choose Day 1',`<label>Start date<input type=date name=start required value="${data.start}"></label><p>Pick a past, current or future date. Your logs stay on their original dates.</p><small>Only entries within the new 75 days will count. You can change this again anytime.</small>`,o=>{data.start=o.start;selected='';page='Today'})
 }
-function home(){let d=date(),n=count(d);return (selected?'<button class="back tag" onclick="go(\'Today\')">← Back to today</button>':'')+`<div class="hero"><canvas></canvas><div class=row><div><button class=date onclick="go('Progress')">${icon('calendar')}${new Date(d+'T12:00').toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}${icon('next')}</button><button onclick="pickStart()" aria-label="Choose Day 1"><h1>DAY ${pad(num(d))} <span>/ 75</span></h1></button><div class=tag>${n===7?'Day complete!':n+' of 7 tasks complete'}</div></div>${ring(n)}</div>${week(d)}</div>${d===today()?quick()+healthShortcut()+sessionCards(d):''}
+function home(){let d=date(),n=count(d);return (selected?'<button class="back tag" onclick="go(\'Today\')">← Back to today</button>':'')+`<div class="hero"><canvas></canvas><div class=row><div><button class=date onclick="go('Progress')">${icon('calendar')}${new Date(d+'T12:00').toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}${icon('next')}</button><button onclick="pickStart()" aria-label="Choose Day 1"><h1>DAY ${pad(num(d))} <span>/ 75</span></h1></button><div class=tag>${n===7?'Day complete!':n+' of 7 tasks complete'}</div></div>${ring(n)}</div>${player22(d)}${week(d)}</div>${d===today()?quick()+healthShortcut()+sessionCards(d):''}
 <h2>Daily checklist</h2><section class=list>${tasks().map(([k,t,s],i)=>i===0?workout(i,t,s,k):`<button class="task ${log()[i]?'yes':''}" aria-pressed="${!!log()[i]}" onclick="toggle(${i})">${icon(k)}<span><b>${t}</b><small>${s}</small></span><i class=box>${log()[i]?icon('check'):''}</i></button>`).join('')}</section><h2>More today</h2>${dailyFooter()}`}
-function progress(){let ds=Array.from({length:75},(_,i)=>dateAt(i+1)),total=ds.filter(d=>count(d)===7).length,ws=ds.filter(d=>data.logs[d]?.lb||data.logs[d]?.bf).reverse();return `<h2>Challenge progress</h2><section><strong>${total} / 75 days</strong>${bar(total,75)}${streakInfo(ds)}<p>Select a day to review or edit.</p><div class=grid>${ds.map((d,i)=>`<button class="${count(d)===7?'done':''} ${d===today()?'now':''}" ${d>today()?'disabled':''} onclick="go('Today','${d}')">${i+1}</button>`).join('')}</div></section>${graph16(ds)}${awards16(ds,total)}${bodyHistory(ds)}${activityHistory(ds)}`}
+function progress(){
+ const ds=Array.from({length:75},(_,i)=>dateAt(i+1)),total=ds.filter(d=>count(d)===7).length
+ return `<h2>Your adventure</h2><section class=playerCard22><div class=row><b>Your character</b><span class=pixelLabel22>75-DAY EVOLUTION</span></div>${player22(today(),true)}<small>Daily tasks earn XP. Each week of tasks unlocks a new form.</small></section>
+ ${totalPanel22()}
+ <h2>Challenge progress</h2><section><strong>${total} / 75 days</strong>${bar(total,75)}${streakInfo(ds)}<p>Select a day to review or edit.</p><div class=grid>${ds.map((d,i)=>`<button class="${count(d)===7?'done':''} ${d===today()?'now':''}" ${d>today()?'disabled':''} onclick="go('Today','${d}')">${i+1}</button>`).join('')}</div></section>
+ ${bodyHistory(ds)}${graph16(ds)}${awards16(ds,total)}${activityHistory(ds)}`
+}
 function plan(){return `<h2>Training plan</h2><section><p><b>Outdoors · 45 minutes</b></p><p>Tap the activity name to choose a walk, bike ride, run or hike. Tap its box to mark it complete.</p><p><b>Weight lifting · 45 minutes</b></p><p>Choose your own lifting routine. Leave at least three hours between workouts. Include a warm-up and cooldown.</p></section><section><h2>Eating window</h2><p>9 AM breakfast · 600 kcal<br>12 PM lunch · 700 kcal<br>2:30 PM snack · 300 kcal<br>4:30 PM dinner · 600 kcal</p>Fast from 5 PM until 9 AM. Adjust portions to your target.</section><section><h2>Challenge rules</h2><p>Complete all seven tasks daily. If you miss one, use Settings to restart. Restarts are manual. Keep photos in your phone’s camera roll.</p><small>Use an appropriate water target and avoid forcing fluids.</small></section>`}
 function startButton(){return `<button class="startDay" onclick="pickStart()">${icon('calendar')} Day 1 · ${new Date(data.start+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})} <b>Change</b></button>`}
 function pKeep(p){return ['Log','Photos'].includes(p)&&selected!==today()?selected:''}
@@ -235,7 +238,7 @@ function edit(type){let l=log();if(type==='food'){let fields=add=>['cal','Protei
 else if(type==='weight')editBody(l)
 else popup('Water',field('oz','Daily total (oz)',l.oz)+'<small>Only log what you drank. Adjust your target in Settings.</small>',o=>{l.oz=o.oz;l[4]=l.oz>=data.water})}
 function settings(){popup('Settings',`<button type=button class="tag" onclick="design()">Appearance ${icon('next')}</button><label>Day 1<input type=date name=start required value="${data.start}"></label><small>Changing Day 1 keeps entries on their original dates.</small>${field('cal','Daily calories',data.cal,1)+field('water','Water (oz)',data.water,1)+field('goal','Goal weight (lb)',data.goal,1)}`,o=>{Object.assign(data,o);selected='';if(data.logs[today()])data.logs[today()][4]=(data.logs[today()].oz||0)>=data.water})
-modal.insertAdjacentHTML('beforeend',`<small id=offline>Version 2.1.1 · Auto · On this iPhone</small><p>Your entries stay on this iPhone. Back up before removing the app.</p><div class=pair>${btn('Back up','backup()')}${btn('Restore',"importLog()")}</div><input hidden style="display:none" type=file id=file accept=".json" onchange="restore(this.files[0])">${btn('Restart challenge','restart()')}`)}
+modal.insertAdjacentHTML('beforeend',`<small id=offline>Version 2.2 · Pocket Color · On this iPhone</small><p>Your entries stay on this iPhone. Back up before removing the app.</p><div class=pair>${btn('Back up','backup()')}${btn('Restore',"importLog()")}</div><input hidden style="display:none" type=file id=file accept=".json" onchange="restore(this.files[0])">${btn('Restart challenge','restart()')}`)}
 function question(title,note,fn){
 modal.innerHTML='<h2>'+title+'</h2><p>'+note+'</p><div class=pair><button class=btn id=cancel>Cancel</button><button class="btn primary" id=agree>Confirm</button></div>'
 $('#cancel').onclick=()=>modal.close()
@@ -749,10 +752,10 @@ function editHealth16(){
  popup('Daily health',Object.entries(fields16).map(([k,t])=>field(k,t,l[k])).join(''),o=>{for(let k in o){if(o[k]!==l[k])delete l[k+'HK'];if(o[k])l[k]=o[k];else delete l[k]}})
 }
 
-const units16={rest:'Resting energy',totalEnergy:'Combined energy',distance:'Walking + running · mi',lb:'Weight · lb',bf:'Body fat · %',burn:'Active calories',run:'Running · mi',minutes:'Workout · min',cal:'Food · kcal',Protein:'Protein · g',oz:'Water · oz',...fields16}
+const units16={trendWeight:'7-day trend weight · lb',rest:'Resting energy',totalEnergy:'Combined energy',distance:'Walking + running · mi',lb:'Weight · lb',bf:'Body fat · %',burn:'Active calories',run:'Running · mi',minutes:'Workout · min',cal:'Food · kcal',Protein:'Protein · g',oz:'Water · oz',...fields16}
 function graph16(ds){
  let dates=ds.filter(d=>d<=today()).slice(-period),points=[]
- dates.forEach((d,i)=>{let v=data.logs[d]?.[pointKey];if(Number.isFinite(v))points.push([i,v])})
+ dates.forEach((d,i)=>{let v=graphValue22(d,pointKey);if(Number.isFinite(v))points.push([i,v])})
  let vs=points.map(p=>p[1]),hi=Math.max(...vs),lo=Math.min(...vs),round=v=>+v.toFixed(2),diff=vs.at(-1)-vs[0]
  let xy=points.map(([i,v])=>[dates.length===1?130:6+240*i/(dates.length-1),hi===lo?61:104-88*(v-lo)/(hi-lo)])
  return `<section><div class=row><b>Trends</b><div class=chips>${[7,30,75].map(n=>`<button class="${n===period?'current':''}" onclick="period=${n};render()">${n}D</button>`).join('')}</div></div>
@@ -847,6 +850,7 @@ function refreshDate(){
 document.addEventListener('visibilitychange',refreshDate)
 window.addEventListener('pageshow',refreshDate)
 window.addEventListener('focus',refreshDate)
+document.addEventListener('visibilitychange',()=>document.body?.classList.toggle('paused22',document.hidden))
 modal.addEventListener('close',refreshDate)
 setInterval(()=>{refreshDate();tick()},1000)
 render()

@@ -11,6 +11,20 @@ on:
 permissions:
   contents: read
 jobs:
+  display:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install UI test dependency
+        run: npm install --prefix "$RUNNER_TEMP/ui-test" --no-audit --no-fund playwright@1.49.1
+      - name: Check phone layouts and saved data
+        run: NODE_PATH="$RUNNER_TEMP/ui-test/node_modules" CHROME_PATH=/usr/bin/google-chrome UI_OUTPUT="$RUNNER_TEMP/ui-output" node tests/ui-display.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Pocket-Color-UI-checks
+          path: ${{ runner.temp }}/ui-output
   compile:
     runs-on: macos-15
     timeout-minutes: 25
@@ -19,7 +33,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify Health sync behavior
-        run: node tests/health-sync.cjs
+        run: |
+          node tests/health-sync.cjs
+          node tests/progress-display.cjs
       - name: Compile for iPhone
         run: |
           xcodebuild -version

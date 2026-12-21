@@ -1,0 +1,161 @@
+@font-face{font-family:pixel;src:url(pixel.ttf) format('truetype');font-display:swap}
+.player22{display:grid;grid-template-columns:minmax(130px,1.1fr) minmax(120px,1fr);gap:16px;align-items:center;margin:15px 0 8px;position:relative;z-index:1}
+.playerStage22{position:relative;display:grid;place-items:center;overflow:hidden;min-width:0;height:174px;border:2px solid #26253c;border-radius:12px;background:radial-gradient(ellipse at 50% 72%,#425273 0,#29344d 58%,#232a43 100%);box-shadow:inset 0 0 0 3px #6c74864a}
+.stageTag22{position:absolute;top:10px;left:10px;color:#c9d5f0;font:9px pixel,monospace;z-index:2;letter-spacing:1px}
+.stageFloor22{position:absolute;bottom:0;left:0;right:0;height:25px;background:repeating-linear-gradient(90deg,#6c83a6 0 17px,#526887 17px 34px);border-top:4px solid #a5b7c3;opacity:.55}
+.sprite22{display:block;width:100%;height:100%;background-image:url(avatar-color.png);background-size:400% 300%;background-position:var(--sprite-x) var(--sprite-y);background-repeat:no-repeat;image-rendering:pixelated}
+.spriteMotion22{display:block;position:relative;z-index:1;width:190px;max-width:116%;aspect-ratio:1.125;transform-origin:50% 85%;animation:idle22 2.6s steps(4,end) infinite}
+@keyframes idle22{0%,100%{transform:translateY(1px) scale(1,1)}40%{transform:translateY(-3px) scale(1.015,1.005)}70%{transform:translateY(-1px) rotate(.7deg)}}
+.star22{position:absolute;right:12px;top:35px;color:#f4c85e;animation:spark22 3.2s steps(2,end) infinite;font-size:19px}
+@keyframes spark22{50%{opacity:.35;transform:translateY(-3px)}}
+body[data-motion=off] .spriteMotion22,body[data-motion=off] .star22{animation:none}
+body.paused22 .spriteMotion22,body.paused22 .star22{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){.spriteMotion22,.star22{animation:none!important}*{scroll-behavior:auto!important}}
+.pixelLabel22{font:9px/1.6 pixel,monospace;letter-spacing:.7px;color:var(--muted);display:block}
+.playerName22{display:block;font:17px/1.3 pixel,monospace;color:var(--ink);margin:5px 0 13px;overflow-wrap:anywhere}
+.xpCount22{font:700 22px ui-monospace,monospace;display:block;color:var(--g)}
+.xpCount22 small{font:11px ui-monospace,monospace;display:inline;color:var(--muted)}
+.xpTrack22{height:13px;border:2px solid var(--ink);background:var(--soft);padding:2px;margin:10px 0 8px}
+.xpTrack22 i{display:block;height:100%;background:var(--g);max-width:100%;transition:width .35s}
+.playerStats22>.tag{font-size:11px;justify-content:flex-start;gap:3px;margin-top:7px;min-height:36px}
+.playerStats22>.tag svg{width:13px;height:13px}
+.playerStats22>small{font-size:11px;line-height:1.4}
+.playerLarge22 .playerStage22{height:204px}.playerLarge22 .spriteMotion22{width:220px}
+.playerCard22>h2{margin:0}.playerCard22>small{border-top:1px solid var(--l);padding-top:10px}
+.totalGrid22,.bodyGrid22{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+.totalTile22,.bodyTile22{position:relative;padding:14px 12px;border:1px solid var(--l);background:var(--soft);border-radius:12px;overflow:hidden}
+.totalTile22>b,.bodyTile22>b{display:block;font-size:12px;line-height:1.4;min-height:18px}
+.totalTile22 strong{display:block;font:700 clamp(21px,6.6vw,31px)/1.3 ui-monospace,monospace;letter-spacing:-1px;margin:12px 0 0;color:var(--g);overflow-wrap:anywhere}
+.tileNumber22{position:absolute;right:8px;top:7px;opacity:.3;font:9px pixel,monospace}
+.totalUnit22{font:10px pixel,monospace;color:var(--muted)}
+.totalTile22 small,.bodyTile22 small{font-size:10px;line-height:1.5}
+.totals22>.row h2{font-size:23px;margin:0}.totals22>.row{align-items:flex-start;gap:10px}.totals22>.row .pixelLabel22{text-align:right;font-size:8px;max-width:85px}
+.totals22>small{margin-top:12px;font-size:11px}
+.bodySummary22>.row h2{font-size:23px;margin:0}.bodySummary22>.row{align-items:flex-start;gap:7px}
+.liveBadge22{font:8px/1.6 pixel,monospace;color:var(--g);text-align:right;max-width:65px}
+.bodyTile22 strong{font:700 27px/1.3 ui-monospace,monospace;display:block;color:var(--g);margin:9px 0}
+.bodyTile22 strong span{font-size:12px;margin-left:4px}
+.bodyFooter22{margin-top:14px;border-top:1px solid var(--l);padding-top:14px;font-size:13px}
+.bodyFooter22 small{font-size:11px}.bodyHistory22 summary{font-size:12px}.bodyHistory22 .task b{font-size:12px}
+.consoleStyles22{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+.consoleStyles22 button{padding:10px;font-size:13px;border:2px solid var(--l);background:var(--soft);border-radius:9px;min-height:48px}
+.consoleStyles22 button[aria-pressed=true]{border-color:var(--g);color:var(--g)}
+.motionChoice22{display:flex;align-items:center;gap:10px;font-size:13px}.motionChoice22 input{width:21px;height:21px;margin:0}
+.evolutionGrid22{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:16px 0}
+.evolutionItem22{border:2px solid var(--l);border-radius:8px;padding:5px;text-align:center;background:var(--soft)}
+.evolutionItem22.current{border-color:var(--g);box-shadow:0 0 0 1px var(--g)}
+.evolutionFrame22{aspect-ratio:1.125;background:#2c3346;border-radius:4px;overflow:hidden}
+.evolutionItem22 b{display:block;font:10px pixel,monospace;margin-top:7px}.evolutionItem22 small{font-size:9px;line-height:1.25}
+.evolutionItem22.locked .sprite22{opacity:.6;filter:saturate(.65)}
+body[data-console=handheld]{background:var(--shell);color:var(--ink);font-family:ui-monospace,'SFMono-Regular',Menlo,monospace;padding-inline:12px;padding-bottom:calc(105px + env(safe-area-inset-bottom))}
+body[data-console=handheld] #wall{opacity:.23}
+body[data-console=handheld] header{height:81px;padding:0 5px;max-width:730px;color:#fff8e9;gap:10px}
+body[data-console=handheld] header>strong{font:19px/1.1 pixel,monospace;letter-spacing:-1px;white-space:nowrap;text-shadow:2px 2px var(--shellDeep)}
+body[data-console=handheld] header>strong em{font-style:normal;color:#ffd67a}
+body[data-console=handheld] header>strong::after{content:'POCKET COLOR / FITNESS';font:8px/1.5 pixel,monospace;display:block;letter-spacing:1px;margin-top:7px;color:#d8d3ee;text-shadow:none}
+body[data-console=handheld] header .pair{gap:7px}
+body[data-console=handheld] header .icon{height:39px;min-height:39px;width:39px;border:2px solid var(--shellDeep);background:var(--shellDeep);box-shadow:0 3px 0 #28243f;color:#fff8e9;border-radius:50%}
+body[data-console=handheld] #appearance svg{color:#ffd67a}
+body[data-console=handheld] main{background:var(--bg);border:5px solid var(--shellDeep);border-radius:17px 17px 36px 17px;padding:15px 12px 24px;box-shadow:0 5px 0 #2b2749,0 0 0 2px #9280c0,inset 0 0 0 1px #a4977a;min-height:70vh}
+body[data-console=handheld] .startDay{color:var(--muted);font-size:11px;margin-bottom:13px;gap:7px;line-height:1.4}
+body[data-console=handheld] .startDay b{font-size:11px;color:var(--g)}
+body[data-console=handheld] h1,body[data-console=handheld] h2{font-family:pixel,monospace;text-transform:uppercase;letter-spacing:-.5px}
+body[data-console=handheld] h2{font-size:18px;line-height:1.5;margin:23px 0 12px}
+body[data-console=handheld] section h2{margin-top:0}
+body[data-console=handheld] section{border:2px solid #8d8293;border-radius:8px;padding:15px 12px;box-shadow:3px 3px 0 #b8ad9b;background:var(--panel)}
+body[data-console=handheld] section+section{margin-top:17px}
+body[data-console=handheld] .hero{border:2px solid #292941;border-radius:8px;padding:15px 12px 12px;background:var(--panel);box-shadow:3px 3px 0 #b8ad9b;text-shadow:none}
+body[data-console=handheld] .hero>canvas{opacity:.1}
+body[data-console=handheld] .hero h1{font-size:34px;line-height:1.4;letter-spacing:-1.5px;margin:5px 0}
+body[data-console=handheld] .hero h1 span{font:12px pixel,monospace;letter-spacing:-1px;color:var(--muted)}
+body[data-console=handheld] .hero .date{font:10px ui-monospace,monospace;color:var(--muted);letter-spacing:0}
+body[data-console=handheld] .hero .date svg{width:12px;height:12px}
+body[data-console=handheld] .hero .tag{font:11px ui-monospace,monospace;color:var(--g)}
+body[data-console=handheld] .hero .ring{width:78px;min-width:78px;color:var(--ink)}
+body[data-console=handheld] .hero .ring strong{font:17px pixel,monospace}
+body[data-console=handheld] .hero .ring small{font:8px ui-monospace,monospace;letter-spacing:0;color:var(--muted)}
+body[data-console=handheld] .hero .ring circle{stroke:var(--track);stroke-width:7}
+body[data-console=handheld] .hero .ring circle.lit{stroke:var(--g)}
+body[data-console=handheld] .hero .player22{gap:12px;margin-top:15px;grid-template-columns:minmax(125px,1.15fr) minmax(110px,1fr)}
+body[data-console=handheld] .hero .playerStage22{height:165px}
+body[data-console=handheld] .playerStats22 .tag{font:10px/1.5 ui-monospace,monospace;color:var(--second)}
+body[data-console=handheld] .playerName22{font-size:14px}
+body[data-console=handheld] .week{gap:5px;margin-top:15px;padding-top:12px;border-top:1px dashed var(--l)}
+body[data-console=handheld] .week button{color:var(--muted);font-size:9px;border-radius:3px}
+body[data-console=handheld] .week .on{background:#d2c8e1;color:#45346b}
+body[data-console=handheld] .week i{border-radius:0;height:5px}
+body[data-console=handheld] .live{margin:14px 0 19px;gap:9px}
+body[data-console=handheld] .live button{border:2px solid #8d8293;border-radius:6px;padding:12px 10px;background:#e2eaf0;box-shadow:2px 2px #b8ad9b}
+body[data-console=handheld] .live button:nth-child(2){background:#f2d8d3}
+body[data-console=handheld] .live b{font:9px/1.5 pixel,monospace;color:#3b4670;letter-spacing:0}
+body[data-console=handheld] .live strong{font:700 26px/1.2 ui-monospace,monospace;color:var(--ink)}
+body[data-console=handheld] .live small{font-size:10px;color:#535d72}
+body[data-console=handheld] strong{font-family:ui-monospace,monospace;font-weight:700}
+body[data-console=handheld] p{color:#545365;font-size:13px;line-height:1.6}
+body[data-console=handheld] small{color:var(--muted)}
+body[data-console=handheld] label{color:var(--ink)}
+body[data-console=handheld] .btn{border-radius:5px;border:1.5px solid #85788d;box-shadow:0 2px 0 #b7aabd;padding-inline:12px;font-size:12px;background:#e7deee;color:#3c3455;min-height:44px}
+body[data-console=handheld] .primary{background:var(--g);color:#fff8ed;border-color:#652d4d;box-shadow:0 3px 0 #632c4b}
+body[data-console=handheld] .tag{color:var(--second);font-size:12px}
+body[data-console=handheld] .list{padding:0 11px}
+body[data-console=handheld] .task{min-height:75px;gap:9px}
+body[data-console=handheld] .list .task>svg{border-radius:4px;background:#dfd4e9;color:#73538d;width:33px;height:33px;padding:6px}
+body[data-console=handheld] .list .task b{font-size:12px;line-height:1.4}
+body[data-console=handheld] .list .task small{font-size:10px;line-height:1.5}
+body[data-console=handheld] .box{border:2px solid #776787;border-radius:3px;width:24px;height:24px;box-shadow:2px 2px #c8bdd4}
+body[data-console=handheld] .yes .box{background:#55835b;color:white;border-color:#385d42}
+body[data-console=handheld] .yes b{color:#427250}
+body[data-console=handheld] .grid{gap:7px;grid-template-columns:repeat(7,minmax(0,1fr));margin-top:17px}
+body[data-console=handheld] .grid button{min-height:35px;font:12px pixel,monospace;border:1px solid #a89db6;border-radius:3px;background:#e4dce8;box-shadow:1px 2px #b8abc2}
+body[data-console=handheld] .grid button.done{background:#5e8963;color:white;border-color:#3f644a}
+body[data-console=handheld] .grid button.now{outline:2px solid var(--g);outline-offset:1px}
+body[data-console=handheld] .bar{height:11px;border:1px solid #9e91a4;border-radius:0;padding:2px;background:#ddd4e0}
+body[data-console=handheld] .bar div{background:var(--second)}
+body[data-console=handheld] .streaks div{background:#e8e1ef;border:1px solid #c8bad4;border-radius:5px;padding:12px}
+body[data-console=handheld] .streaks strong{font-size:23px;color:#684491}
+body[data-console=handheld] .medal{border-radius:5px;background:#e6dfdc;border:1px solid #c6b8c9}
+body[data-console=handheld] .medal.won{background:#f4dfaa;color:#946127;box-shadow:none;border:1px solid #c5a15e}
+body[data-console=handheld] .medal b{font-size:10px}.medal small{line-height:1.4}
+body[data-console=handheld] .totalTile22{border:1.5px solid #ada0b1;border-radius:5px;box-shadow:2px 2px #c8bcbb;background:#f4d8cd}
+body[data-console=handheld] .total-total{background:#f3e2b6}
+body[data-console=handheld] .total-distance{background:#d5e9dc}
+body[data-console=handheld] .total-run{background:#d4e4ef}
+body[data-console=handheld] .totalTile22 strong{color:#393450}
+body[data-console=handheld] .totals22>.row h2,body[data-console=handheld] .bodySummary22>.row h2{font-size:15px}
+body[data-console=handheld] .bodyTile22{border:1px solid #c3b4c7;border-radius:5px;background:#ede4ef;padding:12px 10px}
+body[data-console=handheld] .trendTile22{background:#dcebdc;border-color:#a6c6ab}
+body[data-console=handheld] .bodyTile22 strong{color:#564074;font-size:24px}
+body[data-console=handheld] .bodyTile22 b{font-size:11px}
+body[data-console=handheld] .bodySummary22 .liveBadge22{font-size:7px;color:#527059}
+body[data-console=handheld] .bodyFooter22{font-size:12px}
+body[data-console=handheld] .chart text{font-family:ui-monospace,monospace;font-size:10px}
+body[data-console=handheld] .chips button{border-radius:4px;background:#e3dbe7;font-size:11px;border:1px solid #c1b4cd;min-height:36px}
+body[data-console=handheld] .chips .current{background:#6c5192;color:#fff8ed;border-color:#4c366b}
+body[data-console=handheld] input,body[data-console=handheld] textarea,body[data-console=handheld] select{border-radius:4px;border:1.5px solid #ac9eb7;background:#f8f2e9;color:var(--ink);font-family:ui-monospace,monospace;font-size:16px}
+body[data-console=handheld] select{font-size:13px;min-height:44px}
+body[data-console=handheld] dialog{background:var(--panel);border:3px solid var(--shellDeep);box-shadow:5px 5px 0 #261d40;border-radius:9px;padding:19px 16px;color:var(--ink)}
+body[data-console=handheld] dialog h2{font-size:19px;margin:0}
+body[data-console=handheld] dialog p{font-size:13px}
+body[data-console=handheld] dialog::backdrop{background:#1e173bc9}
+body[data-console=handheld] dialog .icon{border-radius:5px;background:var(--soft);color:var(--ink)}
+body[data-console=handheld] .swatches button,body[data-console=handheld] .scenes button{border-radius:4px;font-size:10px;padding:10px 3px}
+body[data-console=handheld] #design #msg{color:#9b3457}
+body[data-console=handheld] #design .actions{gap:9px;padding-bottom:7px}
+body[data-console=handheld] #sample{border-radius:4px}
+body[data-console=handheld] #sample .hero{padding:12px;display:flex;gap:9px}
+body[data-console=handheld] #sample strong{font:20px pixel,monospace}
+body[data-console=handheld] .photoGrid button{border-radius:5px;border:1px solid var(--l);font-size:11px;gap:6px}
+body[data-console=handheld] .photoGrid img,body[data-console=handheld] #portrait,body[data-console=handheld] .compare img{border-radius:3px}
+body[data-console=handheld] #notice16{border-radius:4px;border:2px solid #463461;background:#f3d479;color:#352a49;font-size:13px;box-shadow:4px 4px #42345f}
+body[data-console=handheld] #clockFace{font:38px pixel,monospace}
+body[data-console=handheld] nav{background:var(--shellDeep);border-top:2px solid #9a84c4;box-shadow:0 -5px 0 #4b3b76;backdrop-filter:none;padding:9px 7px calc(10px + env(safe-area-inset-bottom));gap:4px}
+body[data-console=handheld] nav button{font:8px pixel,monospace;letter-spacing:-.3px;gap:6px;color:#c7bbdf;padding:8px 0;border-radius:5px;min-height:53px;max-width:145px}
+body[data-console=handheld] nav button svg{width:21px;height:21px;filter:none}
+body[data-console=handheld] nav button.active{color:#fff4ce;background:#7962b2;box-shadow:inset 0 -3px 0 #b39ccc}
+body[data-console=handheld] .hk21{margin-top:16px}
+body[data-console=handheld] .hk21 .metrics strong{font-size:24px;color:#3d627e}
+body[data-console=handheld] .hk21 small{font-size:10px}
+body[data-console=handheld] .metrics strong{font-size:25px}
+body[data-console=handheld] section>.row>b{font-size:13px}
+@media(min-width:650px){body[data-console=handheld] main{padding:24px}.hero .player22{max-width:450px;margin-inline:auto}.playerStage22{height:205px}.spriteMotion22{width:230px}.totalGrid22{grid-template-columns:repeat(4,minmax(0,1fr))}.totalTile22 strong{font-size:25px}}
+@media(max-width:370px){.player22{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px}body[data-console=handheld]{padding-inline:8px}body[data-console=handheld] main{padding:12px 9px 20px}body[data-console=handheld] header>strong{font-size:16px}body[data-console=handheld] header .icon{width:35px;height:35px;min-height:35px}body[data-console=handheld] .hero{padding:12px 9px}body[data-console=handheld] .hero h1{font-size:29px}body[data-console=handheld] .hero .ring{width:66px;min-width:66px}body[data-console=handheld] .hero .ring strong{font-size:15px}body[data-console=handheld] .hero .player22{grid-template-columns:1fr 1fr;gap:9px}.playerName22{font-size:12px!important}.playerStage22{height:148px!important}.spriteMotion22{width:167px}.playerStats22 .xpCount22{font-size:19px}.playerStats22>small{font-size:10px}.totalTile22{padding:12px 9px}.totalTile22>b{font-size:11px}.bodyTile22 strong{font-size:21px!important}body[data-console=handheld] nav button{font-size:7px}}
